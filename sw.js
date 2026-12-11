@@ -1,8 +1,8 @@
 // Fuel Log service worker: makes the app open offline and pick up new versions on their own.
 // The page (index.html) is fetched fresh whenever there is a connection; everything else is
 // addressed by content hash, so it is served from the cache and never goes stale.
-const VERSION = "ad63690cc6ef";
-const SHELL = ["./index.html","./shim.js?v=0d0214c321","./fonts/fonts.css?v=79b048e7c0","./manifest.webmanifest","./fonts/inter-latin-ext.woff2","./fonts/inter-latin.woff2","./fonts/inter-vietnamese.woff2","./fonts/outfit-latin-ext.woff2","./fonts/outfit-latin.woff2","./icon-192.png","./icon-512.png","./favicon.png"];
+const VERSION = "6cfd6b33b50a";
+const SHELL = ["./index.html","./shim.js?v=0028a460b4","./fonts/fonts.css?v=79b048e7c0","./manifest.webmanifest","./fonts/inter-latin-ext.woff2","./fonts/inter-latin.woff2","./fonts/inter-vietnamese.woff2","./fonts/outfit-latin-ext.woff2","./fonts/outfit-latin.woff2","./icon-192.png","./icon-512.png","./favicon.png"];
 const CACHE = 'fuel-' + VERSION;
 const PAGE = './index.html';
 

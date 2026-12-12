@@ -720,7 +720,8 @@ function render(){
   stats();drawAll();
 }
 
-function last14(){const out=[],d=parse(cur);for(let i=13;i>=0;i--){const x=new Date(d);x.setDate(d.getDate()-i);out.push(ymd(x))}return out}
+// Progress always covers the 14 days up to today, whichever day is open on Today.
+function last14(){const out=[],d=parse(ymd(new Date()));for(let i=13;i>=0;i--){const x=new Date(d);x.setDate(d.getDate()-i);out.push(ymd(x))}return out}
 function stats(){
   const ds=last14().map(k=>({k,...totals(k)})).filter(x=>x.n);
   const av=f=>ds.length?ds.reduce((s,x)=>s+x[f],0)/ds.length:0;

@@ -230,6 +230,8 @@ td:not(:first-child),th:not(:first-child){text-align:right;font-variant-numeric:
 .rv{padding:10px 0;border-top:1px solid var(--line);font-size:14px}
 .rv b{display:block;font-size:15px}
 .rv.issue b{color:var(--red)}.rv.win b{color:var(--green)}
+#plan .rv .dbtn{margin-top:8px}#plan .hint{margin:8px 0 10px}#plan details{margin-top:4px}
+.rules{margin:0 0 4px;padding-left:18px;font-size:14px;color:var(--mut)}.rules li{margin:7px 0}
 .set form,#v-foods form{padding-bottom:0;margin-top:12px}
 .card>details:only-child>summary{min-height:32px}
 @media(max-width:420px){.hero{grid-template-columns:116px minmax(0,1fr);gap:12px}.ring{width:116px;height:116px}.ring .num{font-size:26px}.photo span{display:none}.photo{padding:0 13px}}
@@ -333,6 +335,7 @@ td:not(:first-child),th:not(:first-child){text-align:right;font-variant-numeric:
     <div class="stats" id="stats"></div>
     <details><summary>InBody scans</summary><div class="scroll"><table><thead><tr><th>Date</th><th>Weight</th><th>Body fat</th><th>Muscle</th><th></th></tr></thead><tbody id="sctab"></tbody></table></div></details>
   </div>
+  <div class="card" id="plan" hidden></div>
   <div class="charts">
     <div class="ch wide"><b>Weight</b> <span class="note">from InBody scans, dashed is projected</span><div class="fig" id="c3"></div></div>
     <div class="ch"><b>Calories, 14 days</b> <span class="note">ticks are each day's target</span><div class="fig" id="c1"></div></div>
@@ -404,6 +407,9 @@ td:not(:first-child),th:not(:first-child){text-align:right;font-variant-numeric:
       <label>Start kg<input id="p_start" type="number" step="0.1" inputmode="decimal"></label>
       <label>Checkpoint kg<input id="p_check" type="number" step="0.1" inputmode="decimal"></label>
       <label>Daily burn kcal<input id="p_tee" type="number" inputmode="numeric"></label>
+      <label>Start date<input id="p_sdate" type="date"></label>
+      <label>Diet break every, weeks<input id="p_brk" type="number" inputmode="numeric" min="0" max="52"></label>
+      <p class="wide hint">Daily burn is at your start weight. Set the diet break to 0 to turn the reminder off.</p>
       <button class="pri wide" type="submit">Save phase</button>
     </form>
   </div>
@@ -486,19 +492,78 @@ function projHTML(a,label){
 function projection(){
   const K=Math.round(weekAvg()),c=num(phase.checkpoint_kg),tee=num(phase.tee_kcal)||2800;if(!c)return null;
   const ds=last14().map(totals).filter(x=>x.n&&x.kcal>800);const intake=ds.length>=3?ds.reduce((a,x)=>a+x.kcal,0)/ds.length:K;
-  let rate=(tee-intake)*7/7700,src=ds.length>=3?'your logged intake vs about '+fmt(tee)+' kcal burned':'2,300 kcal vs about '+fmt(tee)+' kcal burned';
-  const ks=wtSeries(),rec=ks.filter(k=>parse(k).getTime()>Date.now()-90*864e5);
-  if(rec.length>=3&&parse(rec[rec.length-1])-parse(rec[0])>=14*864e5){const xs=rec.map(k=>parse(k).getTime()/864e5),ys=rec.map(k=>wmap[k]),mx=xs.reduce((a,b)=>a+b)/xs.length,my=ys.reduce((a,b)=>a+b)/ys.length;
-    const sl=xs.reduce((a,x,i)=>a+(x-mx)*(ys[i]-my),0)/xs.reduce((a,x)=>a+(x-mx)**2,0);rate=-sl*7;src='your InBody trend'}
+  const now=teeNow();let rate=(now-intake)*7/7700,src=(ds.length>=3?'your logged intake':'your plan of '+fmt(K)+' kcal')+' vs about '+fmt(now)+' kcal burned';
+  const ks=wtSeries(),tr=trend(),byScan=!!tr&&tr.n>=3;if(byScan){rate=tr.rate;src='your InBody trend'}
   const last=ks.length?avg7(ks,ks[ks.length-1]):num(phase.start_kg),from=ks.length?parse(ks[ks.length-1]):new Date();
-  const toGo=last-c;let date=null;
+  const toGo=last-c;let date=null,taper=false,fade=false;
   if(toGo<=0)return{rate,src,done:true,last,c};
-  if(rate>0.02){date=new Date(from.getTime()+toGo/(rate/7)*864e5)}
-  return{rate,src,date,last,c,from};
+  if(byScan){if(rate>0.02)date=new Date(from.getTime()+toGo/(rate/7)*864e5)}
+  else if(rate>0.02){
+    // Burn falls as weight comes off, so the same intake loses a little less each week.
+    const s=num(phase.start_kg)||last;let w=last,d=0;
+    while(w>c&&d<1100){const def=tee-ADAPT*Math.max(0,s-w)-intake;if(def<25){fade=true;break}w-=def/7700;d++}
+    if(!fade&&d<1100){date=new Date(from.getTime()+d*864e5);taper=true}else fade=true}
+  return{rate,src,date,last,c,from,taper,fade};
 }
-function projText(){const p=projection();if(!p)return'';if(p.done)return'Checkpoint reached on the 7-day average. Time to re-evaluate in Fitness.';
+function projText(){const p=projection();if(!p)return'';if(p.done)return'Checkpoint reached. Move to maintenance and re-evaluate in Fitness.';
+  if(p.fade)return'About '+p.rate.toFixed(2)+' kg a week now from '+p.src+', but the loss fades out before the checkpoint as your burn drops. Expect to adjust on the way.';
   if(!p.date)return'At '+p.src+', the projection shows no loss. Check intake against the trend.';
-  return'About '+p.rate.toFixed(2)+' kg a week from '+p.src+'. Checkpoint '+p.c.toFixed(1)+' kg around '+p.date.toLocaleDateString('en-GB',{day:'numeric',month:'short'})+'.'}
+  return'About '+p.rate.toFixed(2)+' kg a week '+(p.taper?'now ':'')+'from '+p.src+(p.taper?', slowing as you get lighter':'')+'. Checkpoint '+p.c.toFixed(1)+' kg around '+p.date.toLocaleDateString('en-GB',{day:'numeric',month:'short'})+'.'}
+
+// Cut plan: how targets move across a fat-loss phase. Weight comes from InBody scans only.
+const ADAPT=24; // kcal a day less burned per kg lost
+const addDays=(k,n)=>{const d=parse(k);d.setDate(d.getDate()+n);return ymd(d)};
+const daysBetween=(a,b)=>Math.round((parse(b)-parse(a))/864e5);
+function phStart(){if(okDate(phase.start_date))return phase.start_date;const md=meals.map(m=>m.date).filter(okDate).sort()[0];return md||wtSeries()[0]||ymd(new Date())}
+function lastW(){const ks=wtSeries();return ks.length?wmap[ks[ks.length-1]]:num(phase.start_kg)}
+function teeNow(){const s=num(phase.start_kg),w=lastW();return Math.round((num(phase.tee_kcal)||2800)-ADAPT*Math.max(0,s&&w?s-w:0))}
+function breaks(){return Array.isArray(phase.breaks)?phase.breaks.filter(b=>b&&okDate(b.from)&&num(b.days)>0):[]}
+function breakOn(date){return breaks().find(b=>date>=b.from&&date<addDays(b.from,num(b.days)))||null}
+function breakEvery(){return phase.break_every==null||phase.break_every===''?8:Math.max(0,num(phase.break_every))}
+function leanKg(){const z=scans.filter(x=>num(x.bf_pct)&&num(x.weight_kg)).sort((a,b)=>String(a.date).localeCompare(String(b.date))).pop();return z?{ffm:num(z.weight_kg)*(1-num(z.bf_pct)/100),bf:num(z.bf_pct)}:{ffm:lastW()*0.85,bf:0}}
+function kFloor(){return Math.max(1500,Math.round(25*leanKg().ffm/50)*50)}
+function trend(){
+  const s0=phStart(),ks=wtSeries().filter(k=>k>=s0&&parse(k).getTime()>Date.now()-42*864e5);if(ks.length<2)return null;
+  const a=ks[0],z=ks[ks.length-1],span=daysBetween(a,z);if(span<14)return null;
+  const xs=ks.map(k=>parse(k).getTime()/864e5),ys=ks.map(k=>wmap[k]),mx=xs.reduce((p,q)=>p+q)/xs.length,my=ys.reduce((p,q)=>p+q)/ys.length;
+  const sl=xs.reduce((p,x,i)=>p+(x-mx)*(ys[i]-my),0)/xs.reduce((p,x)=>p+(x-mx)**2,0);
+  return{rate:-sl*7,span,from:a,to:z,n:ks.length}}
+function adherence(a,z){let s=0,n=0,span=0;for(let k=a;k<z;k=addDays(k,1)){span++;const t=totals(k),e=num(effTg(k).kcal);if(t.n&&e&&t.kcal>800){s+=t.kcal-e;n++}}return{n,span,over:n?s/n:0}}
+function advise(){
+  const s=num(phase.start_kg),c=num(phase.checkpoint_kg),w=lastW(),today=ymd(new Date());if(!s||!c||s<=c||!w)return null;
+  const frac=Math.max(0,Math.min(1,(s-w)/(s-c))),s0=phStart(),wk=Math.max(1,Math.floor(daysBetween(s0,today)/7)+1),L=leanKg();
+  const late=frac>=2/3||(L.bf>0&&L.bf<11),stage=late?'Late':frac<1/3?'Early':'Mid',lim=late?0.75:1,maint=teeNow(),every=breakEvery(),floor=kFloor();
+  const R={stage,wk,late,lim,maint,every,floor,w,out:[]},out=R.out,br=breakOn(today);
+  if(br){const n=daysBetween(br.from,today)+1;out.push({kind:'win',title:'Diet break, day '+n+' of '+num(br.days),detail:'Targets are at maintenance, with the extra '+fmt(num(br.add))+' kcal a day from carbs. Keep protein, lifting and steps the same. Expect about half a kilo of water and glycogen on the scale. Cut targets return '+dshort(addDays(br.from,num(br.days)))+'.',act:'brkend',label:'End break today'});return R}
+  if(w<=c){out.push({kind:'win',title:'Checkpoint reached',detail:'Move to maintenance, about '+fmt(maint)+' kcal a day, by adding carbs. Hold it for at least 2 weeks before the next phase, and decide that phase in Fitness.'});return R}
+  const tr=trend(),nearBreak=tr&&breaks().some(b=>b.from<=tr.to&&addDays(b.from,num(b.days)+7)>tr.to);
+  if(tr&&!nearBreak){const pct=tr.rate/w*100;
+    if(pct>lim)out.push({kind:'issue',title:'Losing faster than '+lim+'% a week',detail:'InBody trend: '+tr.rate.toFixed(2)+' kg a week ('+pct.toFixed(1)+'%). '+(late?'This lean, faster':'Faster')+' loss costs muscle. Add 100 kcal a day as carbs (25 g).',act:'kcal:100',label:'Add 100 kcal'});
+    else if(pct<0.25){const ad=adherence(tr.from,tr.to),bt=tgBase.by_type||{},low=Math.min(...['lift','cardio','rest'].map(k=>num(bt[k])||num(tgBase.kcal)).filter(Boolean),num(tgBase.kcal)||9e9),liftC=num(tgBase.c_lo)+((num(bt.lift)||num(tgBase.kcal))-num(tgBase.kcal))/4;
+      if(ad.n<Math.min(10,ad.span*0.6))out.push({kind:'issue',title:'Not losing yet, but the log is thin',detail:'Only '+ad.n+' of '+ad.span+' days were logged between scans. Log every day for 2 weeks before changing targets.'});
+      else if(ad.over>100)out.push({kind:'issue',title:'Not losing yet: fix intake, not targets',detail:'Logged days averaged '+fmt(ad.over)+' kcal over target between scans. Keep the targets and close that gap first.'});
+      else if(low-100>=floor&&(!num(tgBase.floor)||liftC-25>=num(tgBase.floor)))out.push({kind:'issue',title:'Stalled for '+Math.round(tr.span/7)+' weeks',detail:'InBody trend: '+tr.rate.toFixed(2)+' kg a week with intake on target. Check steps are still near 10k, then drop 100 kcal a day from carbs (25 g). Protein and fat stay.',act:'kcal:-100',label:'Cut 100 kcal'});
+      else out.push({kind:'issue',title:'Stalled, and calories are at the floor',detail:'Do not cut food further. Take a 1-week diet break at maintenance and resume, or add about 2,000 steps a day.',act:'brk',label:'Start 1-week break'})}}
+  const lastEnd=breaks().map(b=>addDays(b.from,num(b.days))).sort().pop(),since=Math.floor(daysBetween(lastEnd&&lastEnd>s0?lastEnd:s0,today)/7);
+  if(every>0&&since>=every&&w-c>1&&!out.some(o=>o.act==='brk'))out.push({kind:'',title:since+' weeks in a deficit',detail:'Take 1 week at maintenance, about '+fmt(maint)+' kcal a day with the extra from carbs, then resume. It will not speed fat loss, but it eases hunger and makes a long cut easier to hold.',act:'brk',label:'Start 1-week break'});
+  const pl=r5(2.4*L.ffm),ph=Math.max(pl+10,r5(2.6*L.ffm)),p0=num(tgBase.p_lo),d=pl-p0;
+  if(p0&&d>5&&!phase.keep_protein&&num(tgBase.c_lo)-d>=0)out.push({kind:'',title:'Raise protein to '+pl+'-'+ph+' g',detail:'Lean lifters in a deficit hold more muscle at 2.3 to 3.1 g per kg of lean mass. You carry about '+Math.round(L.ffm)+' kg lean, so '+p0+'-'+num(tgBase.p_hi)+' g sits at the bottom. Carbs drop '+d+' g so calories stay the same.',act:'prot',label:'Apply',alt:'keepprot',altLabel:'Keep mine'});
+  R.out=out.slice(0,2);return R}
+function renderPlan(){
+  const el=$('plan'),a=advise();if(!a){el.hidden=true;el.innerHTML='';return}
+  const open=!!(el.querySelector('details')||{}).open,w=a.w;
+  const txt={Early:a.wk<=3?'Hold the targets. The first 2 weeks of scale change is mostly water, so judge the trend from scans 2 or more weeks apart.':'Hold the targets and judge the trend from scans 2 or more weeks apart, not from one reading.',Mid:'Loss slows as you get lighter. Change calories only when the scan trend stalls with intake on target.',Late:'You are leaner now, so slower is safer. Keep protein at the top of its range and lifts heavy.'}[a.stage];
+  el.hidden=false;
+  el.innerHTML='<div class="oh"><h2>Cut plan</h2><span class="pill">Week '+a.wk+' · '+a.stage+' cut</span></div><p class="hint">'+txt+'</p>'+
+    (a.out.length?a.out.map(o=>'<div class="rv '+o.kind+'"><b>'+esc(o.title)+'</b>'+esc(o.detail)+(o.act?'<div class="dbtn"><button class="x" data-act="'+esc(o.act)+'">'+esc(o.label)+'</button>'+(o.alt?'<button class="x" data-act="'+esc(o.alt)+'">'+esc(o.altLabel)+'</button>':'')+'</div>':'')+'</div>').join(''):'<div class="rv"><b>No change needed</b>Targets hold until a scan trend says otherwise.</div>')+
+    '<details'+(open?' open':'')+'><summary>How this cut is run</summary><ul class="rules">'+
+    '<li>Pace: '+(a.late?'0.5 to 0.75':'0.5 to 1')+'% of bodyweight a week, now '+(w*0.005).toFixed(1)+' to '+(w*a.lim/100).toFixed(1)+' kg. Slower in the last third.</li>'+
+    '<li>Protein and fat hold for the whole cut. Carbs carry every calorie change.</li>'+
+    '<li>Calories change 100 at a time, and only on a scan trend of 2 or more weeks with intake on target.</li>'+
+    '<li>No day goes under '+fmt(a.floor)+' kcal. Past that, add steps or take a break.</li>'+
+    '<li>'+(a.every?'Diet break: 1 week at maintenance every '+a.every+' weeks.':'Diet break: only when stalled at the floor.')+'</li>'+
+    '<li>At the checkpoint: 2 or more weeks at maintenance (about '+fmt(a.maint)+' kcal now) before the next phase.</li></ul></details>';
+}
 
 const ERR={no_key:'Add your Anthropic API key in Settings to use photo estimates.',bad_key:'Your Anthropic API key was not accepted. Check it in Settings.',no_credit:'Your Anthropic account is out of credit. Add credit in the Anthropic Console.',offline:'No connection. Try again when you are online, or enter it manually.',api_error:'Claude had a problem with that request. Try again.',not_granted:'Claude access was declined for this page. Allow it from the page’s permissions to use estimates.',rate_limited:'Claude is busy or you hit a usage limit. Try again in a minute.',images_unavailable:'Photos can’t be sent from this view. Type a description instead.',image_rejected:'That photo couldn’t be read. Try another, or type a description.',invalid_json:'Claude’s answer couldn’t be read. Tap Estimate again.',refused:'Claude declined that one. Try describing the meal instead.',session_expired:'Your sign-in expired. Reload the page.'};
 async function estimate(){
@@ -526,8 +591,8 @@ function totals(date){const t={kcal:0,p:0,c:0,f:0,n:0};meals.filter(m=>m.date===
 const DT={lift:'Lift',cardio:'Cardio',rest:'Rest',mix:'Lift + cardio'};
 function plannedType(date){const w=parse(date).getDay();return (phase.lift_days||[1,2,4,5]).includes(w)?'lift':(phase.cardio_days||[]).includes(w)?'cardio':'rest'}
 const r5=x=>Math.round(x/5)*5;
-function effTg(date){const b=tgBase,k=dayType(date),base=num(b.kcal),kc=num((b.by_type||{})[k])||base,d=kc-base;
-  return {...b,kcal:kc,c_lo:b.c_lo?Math.max(0,r5(num(b.c_lo)+d/4)):b.c_lo,c_hi:b.c_hi?Math.max(0,r5(num(b.c_hi)+d/4)):b.c_hi}}
+function effTg(date){const b=tgBase,k=dayType(date),base=num(b.kcal),br=breakOn(date),kc=(num((b.by_type||{})[k])||base)+(br?num(br.add):0),d=kc-base;
+  return {...b,kcal:kc,brk:!!br,c_lo:b.c_lo?Math.max(0,r5(num(b.c_lo)+d/4)):b.c_lo,c_hi:b.c_hi?Math.max(0,r5(num(b.c_hi)+d/4)):b.c_hi}}
 function weekAvg(){const b=tgBase,bt=b.by_type||{};let s=0;for(let w=0;w<7;w++){const k=(phase.lift_days||[1,2,4,5]).includes(w)?'lift':(phase.cardio_days||[]).includes(w)?'cardio':'rest';s+=num(bt[k])||num(b.kcal)}return s/7}
 function dayType(date){const o=(days[date]||{}).type;return DT[o]?o:plannedType(date)}
 function isTraining(date){const t=dayType(date);return t==='lift'||t==='mix'}
@@ -648,6 +713,9 @@ async function takeLabel(inp){const f=inp.files[0];inp.value='';if(!f||!smp||lbB
     $('fnew').scrollIntoView({block:'center',behavior:'smooth'});if(!$('ff_name').value)$('ff_name').focus({preventScroll:true})}
   catch(e){note.textContent=e&&e.code==='img'?'That photo could not be read. Try another.':(ERR[e&&e.code]||'Reading the label failed. Try again, or type it in.')}
   finally{lbBusy=false}}
+function planNote(){const a=advise();if(!a)return'';const bs=breaks().map(b=>b.from+' for '+num(b.days)+' days').join(', ');
+  return'\n\nPhase progress: week '+a.wk+', '+a.stage.toLowerCase()+' stage, '+Math.max(0,a.w-num(phase.checkpoint_kg)).toFixed(1)+' kg to the checkpoint. Estimated burn now about '+fmt(a.maint)+' kcal.'+(bs?' Diet breaks at maintenance (targets below are already raised on those days): '+bs+'.':'')+
+  '\n\nHow this cut is run (apply these rules, do not invent others): pace '+(a.late?'0.5 to 0.75':'0.5 to 1')+'% of bodyweight a week, slower in the last third; protein and fat stay fixed and carbs carry every calorie change; change calories only when scans 2 or more weeks apart show under 0.25% a week lost with logged intake within 100 kcal of target, then 100 kcal at a time; if intake is over target, the fix is adherence, not lower targets; no day under '+fmt(a.floor)+' kcal; '+(a.every?'a 1-week diet break at maintenance every '+a.every+' weeks':'diet breaks only when stalled at the calorie floor')+'.'}
 function renderReview(){
   $('revgo').hidden=!smp;$('revgo').disabled=revBusy;$('revgo').textContent=revBusy?'Reviewing…':review?'Refresh':'Review last 30 days';
   const r=review,ok=r&&Array.isArray(r.points)&&r.points.length;
@@ -658,7 +726,7 @@ async function getReview(){
   for(let i=30;i>=1;i--){const d=new Date(end);d.setDate(end.getDate()-i);const k=ymd(d),t=totals(k);if(t.n){const e=effTg(k);rows.push(k+' '+DAYN[d.getDay()]+' '+dayType(k)+', target '+fmt(num(e.kcal))+' kcal, carbs '+e.c_lo+'-'+e.c_hi+': ate '+Math.round(t.kcal)+' kcal, P '+Math.round(t.p)+', C '+Math.round(t.c)+', F '+Math.round(t.f)+', '+t.n+' entries')}}
   if(rows.length<3){say('Log at least 3 full days first.');return}
   const sc=scans.slice().sort((a,b)=>String(a.date).localeCompare(String(b.date))).slice(-6).map(z=>z.date+': '+num(z.weight_kg).toFixed(1)+' kg'+(z.bf_pct?', '+num(z.bf_pct)+'% body fat':'')+(z.smm_kg?', '+num(z.smm_kg)+' kg muscle':'')).join('\n');
-  const b=tgBase,prompt='You are a nutrition coach reviewing a client\'s food log. He is a man on a fat-loss phase called "'+String(phase.name||'Cut')+'", start '+num(phase.start_kg)+' kg, checkpoint '+num(phase.checkpoint_kg)+' kg, estimated burn '+(num(phase.tee_kcal)||2800)+' kcal a day. He lifts on lift days and does cardio on cardio days.\n\nDaily targets: protein '+b.p_lo+'-'+b.p_hi+' g and fat '+b.f_lo+'-'+b.f_hi+' g every day (fat is a hard cap and the first lever when calories run over). Calories and carbs depend on the day type and are shown per day below. Carb floor on lift days: '+b.floor+' g. A normal week should average about '+fmt(weekAvg())+' kcal.\n\nLogged days, oldest first (days with nothing logged are missing, today is left out):\n'+rows.join('\n')+'\n\nBody scans:\n'+(sc||'none yet')+'\n\nWrite a review. Rules: direct and factual, no filler, no praise for its own sake, no em dashes, no meal plans or shopping lists. Use his numbers. Flag the 2 or 3 issues that matter most, each with one concrete fix he can act on. Add 1 thing that is working if the data shows one. If fewer than 7 days are logged, say the data is thin. Do not judge weight change from fewer than 2 scans.\n\nReply with only JSON: {"headline":"one sentence verdict, max 20 words","points":[{"kind":"issue or win","title":"max 8 words","detail":"1 to 2 sentences with the numbers and the fix"}]} with at most 4 points.';
+  const b=tgBase,prompt='You are a nutrition coach reviewing a client\'s food log. He is a man on a fat-loss phase called "'+String(phase.name||'Cut')+'", start '+num(phase.start_kg)+' kg, checkpoint '+num(phase.checkpoint_kg)+' kg, estimated burn '+(num(phase.tee_kcal)||2800)+' kcal a day. He lifts on lift days and does cardio on cardio days.\n\nDaily targets: protein '+b.p_lo+'-'+b.p_hi+' g and fat '+b.f_lo+'-'+b.f_hi+' g every day (fat is a hard cap and the first lever when calories run over). Calories and carbs depend on the day type and are shown per day below. Carb floor on lift days: '+b.floor+' g. A normal week should average about '+fmt(weekAvg())+' kcal.'+planNote()+'\n\nLogged days, oldest first (days with nothing logged are missing, today is left out):\n'+rows.join('\n')+'\n\nBody scans:\n'+(sc||'none yet')+'\n\nWrite a review. Rules: direct and factual, no filler, no praise for its own sake, no em dashes, no meal plans or shopping lists. Use his numbers. Flag the 2 or 3 issues that matter most, each with one concrete fix he can act on. Add 1 thing that is working if the data shows one. If fewer than 7 days are logged, say the data is thin. Do not judge weight change from fewer than 2 scans.\n\nReply with only JSON: {"headline":"one sentence verdict, max 20 words","points":[{"kind":"issue or win","title":"max 8 words","detail":"1 to 2 sentences with the numbers and the fix"}]} with at most 4 points.';
   revBusy=true;renderReview();
   try{const r=await smp.json(prompt,{modelTier:'default'});
     const pts=(Array.isArray(r&&r.points)?r.points:[]).slice(0,4).map(p=>({kind:p&&p.kind==='win'?'win':'issue',title:String(p&&p.title||'').slice(0,90),detail:String(p&&p.detail||'').slice(0,500)})).filter(p=>p.title);
@@ -683,6 +751,7 @@ function render(){
     const bad=hi&&v>hi&&k!=='p';
     return '<div class="mrow"><div class="h"><b>'+n+' '+fmt(v)+'</b><span'+(bad?' style="color:var(--red);font-weight:600"':'')+'>'+msg+'</span></div><div class="track">'+zone+'<div class="fill" style="width:'+(v/sc*100)+'%;background:'+(bad?'var(--red)':col)+'"></div></div></div>'}).join('');
   const fl=[];
+  if(tg.brk)fl.push('<span>Diet break: maintenance calories today, extra from carbs.</span>');
   if(tg.f_hi&&t.f>tg.f_hi)fl.push('<span class="warn">Fat is over the cap. Fat is the main lever when calories run over.</span>');
   if(train&&tg.floor&&t.n&&t.c<tg.floor&&(!isT||new Date().getHours()>=17))fl.push('<span>Lifting day: carbs '+fmt(t.c)+' g, floor '+fmt(tg.floor)+' g.</span>');
   $('flags').innerHTML=fl.join('');
@@ -714,9 +783,10 @@ function render(){
   Object.keys(DT).forEach(k=>{const el=$('bt_'+k);if(el&&document.activeElement!==el)el.value=(tgBase.by_type||{})[k]??''});
   if($('wkavg'))$('wkavg').textContent=tgBase.kcal?'Your normal week averages '+fmt(weekAvg())+' kcal a day. Carbs move with calories; protein and the fat cap stay the same every day.':'';
   [['p_name','name'],['p_start','start_kg'],['p_check','checkpoint_kg'],['p_tee','tee_kcal']].forEach(([i,k])=>{const el=$(i);if(document.activeElement!==el)el.value=phase[k]??''});
+  if(document.activeElement!==$('p_sdate'))$('p_sdate').value=phStart();if(document.activeElement!==$('p_brk'))$('p_brk').value=breakEvery();
   const md=[...new Set(meals.map(m=>m.date).filter(okDate))].sort();
   $('datainfo').textContent=md.length?fmt(meals.length)+' meals across '+md.length+(md.length===1?' day':' days')+', since '+dshort(md[0])+'. '+scans.length+(scans.length===1?' scan.':' scans.'):'Nothing logged yet.';
-  $('wproj').textContent=projText();renderScans();renderRoutine();renderHistory();renderFoods(st0);renderReview();
+  $('wproj').textContent=projText();renderPlan();renderScans();renderRoutine();renderHistory();renderFoods(st0);renderReview();
   stats();drawAll();
 }
 
@@ -866,7 +936,17 @@ $('routine').addEventListener('click',e=>{const b=e.target.closest('button');if(
   L=L.filter(x=>x!==w);C=C.filter(x=>x!==w);if(k==='lift')C.push(w);else if(k==='rest')L.push(w);
   keep.forEach(d=>{days[d]={...(days[d]||{}),type:k};db.collection('days').doc(d).set(days[d]).catch(fail)});
   phase={...phase,lift_days:L.sort(),cardio_days:C.sort()};render();db.doc('settings/phase').set(phase).catch(fail)});
-$('phf').addEventListener('submit',e=>{e.preventDefault();if(!need())return;const o={...phase,name:$('p_name').value.trim()||phase.name||'Phase'};[['p_start','start_kg'],['p_check','checkpoint_kg'],['p_tee','tee_kcal']].forEach(([i,k])=>{const v=$(i).value;if(v!=='')o[k]=num(v);else delete o[k]});db.doc('settings/phase').set(o).then(()=>say('Phase saved.')).catch(fail)});
+$('phf').addEventListener('submit',e=>{e.preventDefault();if(!need())return;const o={...phase,name:$('p_name').value.trim()||phase.name||'Phase'};[['p_start','start_kg'],['p_check','checkpoint_kg'],['p_tee','tee_kcal']].forEach(([i,k])=>{const v=$(i).value;if(v!=='')o[k]=num(v);else delete o[k]});const sd=$('p_sdate').value,be=$('p_brk').value;if(okDate(sd)&&parse(sd)<=new Date())o.start_date=sd;if(be!=='')o.break_every=Math.max(0,Math.min(52,Math.round(num(be))));db.doc('settings/phase').set(o).then(()=>say('Phase saved.')).catch(fail)});
+$('plan').addEventListener('click',e=>{const bt=e.target.closest('[data-act]');if(!bt||!need())return;const a=bt.dataset.act,today=ymd(new Date());
+  if(a!=='keepprot'&&!bt.dataset.sure){bt.dataset.sure='1';bt.textContent='Tap again to confirm';return}
+  const saveP=m=>{render();db.doc('settings/phase').set(phase).then(()=>say(m)).catch(fail)};
+  if(a==='brk'){if(breakOn(today))return;const add=Math.max(0,Math.round((teeNow()-weekAvg())/50)*50);phase={...phase,breaks:[...breaks(),{from:today,days:7,add}]};saveP('Diet break started. Targets are at maintenance for 7 days.')}
+  else if(a==='brkend'){const br=breakOn(today);if(!br)return;const n=daysBetween(br.from,today);phase={...phase,breaks:breaks().map(b=>b===br?{...b,days:n}:b).filter(b=>num(b.days)>0)};saveP('Break ended. Cut targets are back.')}
+  else if(a==='keepprot'){phase={...phase,keep_protein:true};saveP('Kept your protein target.')}
+  else{const o={...tgBase,by_type:{...(tgBase.by_type||{})}};let msg='';
+    if(a==='prot'){const L=leanKg(),pl=r5(2.4*L.ffm),ph=Math.max(pl+10,r5(2.6*L.ffm)),d=pl-num(o.p_lo);if(!(d>0))return;o.p_lo=pl;o.p_hi=ph;if(o.c_lo!=null)o.c_lo=Math.max(0,num(o.c_lo)-d);if(o.c_hi!=null)o.c_hi=Math.max(0,num(o.c_hi)-d);msg='Protein is now '+pl+'-'+ph+' g, carbs down '+d+' g. Edit in Settings any time.'}
+    else if(a.startsWith('kcal:')){const d=num(a.slice(5));if(!d||!num(o.kcal))return;o.kcal=num(o.kcal)+d;Object.keys(o.by_type).forEach(k=>{if(num(o.by_type[k]))o.by_type[k]=num(o.by_type[k])+d});if(o.c_lo!=null)o.c_lo=Math.max(0,num(o.c_lo)+d/4);if(o.c_hi!=null)o.c_hi=Math.max(0,num(o.c_hi)+d/4);msg='Targets '+(d>0?'raised':'cut')+' by '+Math.abs(d)+' kcal a day, all from carbs. Edit in Settings any time.'}
+    else return;tgBase=o;render();db.doc('settings/targets').set(o).then(()=>say(msg)).catch(fail)}});
 $('fq').addEventListener('input',()=>renderFoods());
 $('fkind').addEventListener('click',e=>{const b=e.target.closest('button');if(!b)return;fKind=b.dataset.k;renderFoods()});
 $('flist').addEventListener('click',e=>{const row=e.target.closest('.frow');if(!row)return;const key=row.dataset.f,en=fMap[key],a=(e.target.dataset||{}).fa,bt=e.target;

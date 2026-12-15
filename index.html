@@ -3,17 +3,17 @@
 <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'unsafe-inline'; style-src 'self' 'unsafe-inline'; img-src 'self' blob: data:; font-src 'self'; connect-src https://api.anthropic.com https://api.github.com; form-action 'none'; base-uri 'none'; object-src 'none'">
 <meta name="theme-color" media="(prefers-color-scheme: light)" content="#d7eedf">
 <meta name="theme-color" media="(prefers-color-scheme: dark)" content="#1d3a28">
-<title>Fuel Log</title>
+<title>Ăn Gì</title>
 <link rel="manifest" href="manifest.webmanifest">
 <link rel="icon" href="favicon.png">
 <link rel="apple-touch-icon" href="apple-touch-icon.png">
 <meta name="mobile-web-app-capable" content="yes">
-<meta name="apple-mobile-web-app-title" content="Fuel Log">
+<meta name="apple-mobile-web-app-title" content="Ăn Gì">
 <meta name="robots" content="noindex">
 <script>if('serviceWorker' in navigator)addEventListener('load',function(){navigator.serviceWorker.register('sw.js').catch(function(){})})</script>
 <link rel="stylesheet" href="fonts/fonts.css?v=79b048e7c0">
 <style>:root{box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}html{scroll-padding-top:env(safe-area-inset-top,0px)}body{margin:0;padding:0;font:14px sans-serif}img{max-width:100%}[hidden]:not([hidden=until-found i]){display:none!important}</style>
-<script src="shim.js?v=0028a460b4"></script>
+<script src="shim.js?v=7e9da41a12"></script>
 </head><body>
 <style>
 /* VOICE everyday, a training log for a cut, used one-handed on a phone
@@ -258,7 +258,7 @@ td:not(:first-child),th:not(:first-child){text-align:right;font-variant-numeric:
 </style>
 
 <header class="bar pad" id="bar"><div class="wrap">
-  <div class="brand" id="brand">Fuel Log</div>
+  <div class="brand" id="brand">Ăn Gì</div>
   <div class="mini" id="mini" hidden></div>
   <nav class="tabs" id="tabs" aria-label="Sections">
     <button data-go="today" class="on" aria-current="page"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="8.5"/><circle cx="12" cy="12" r="3"/></svg>Today</button>
@@ -967,10 +967,10 @@ $('ffood').addEventListener('submit',e=>{e.preventDefault();if(!need())return;co
   p.then(()=>{resetFood();$('fnew').open=false;say('Saved.')}).catch(fail)});
 $('revgo').onclick=getReview;
 const csvq=v=>{let t=String(v??'');if(/^[=+\-@\t\r]/.test(t))t="'"+t;return /[",\n\r]/.test(t)?'"'+t.replace(/"/g,'""')+'"':t};
-const saveFile=(filename,data)=>{if(!dl)return;dl.save({filename,data}).then(()=>say('Export ready.')).catch(e=>{const c=e&&e.code;if(c==='declined')return;say(c==='host_unavailable'?'This app can’t save files. Open Fuel Log in a browser to export.':c==='rate_limited'?'An export is already open. Try again in a moment.':'Export failed. Try again.')})};
+const saveFile=(filename,data)=>{if(!dl)return;dl.save({filename,data}).then(()=>say('Export ready.')).catch(e=>{const c=e&&e.code;if(c==='declined')return;say(c==='host_unavailable'?'This app can’t save files. Open Ăn Gì in a browser to export.':c==='rate_limited'?'An export is already open. Try again in a moment.':'Export failed. Try again.')})};
 $('excsv').onclick=()=>{const rows=meals.slice().sort((a,b)=>(String(a.date)+String(a.time||'')).localeCompare(String(b.date)+String(b.time||'')));
-  saveFile('fuel-log-meals-'+ymd(new Date())+'.csv',['date,time,day_type,name,items,kcal,protein_g,carbs_g,fat_g,estimate'].concat(rows.map(m=>[m.date,m.time||'',okDate(m.date)?dayType(m.date):'',m.name,m.items||'',Math.round(num(m.kcal)),r1(m.protein),r1(m.carbs),r1(m.fat),m.estimate?'yes':'no'].map(csvq).join(','))).join('\n'))};
-$('exjson').onclick=()=>saveFile('fuel-log-backup-'+ymd(new Date())+'.json',JSON.stringify({exported:new Date().toISOString(),targets:tgBase,phase,days,scans,foods,saved,meals},null,1));
+  saveFile('an-gi-meals-'+ymd(new Date())+'.csv',['date,time,day_type,name,items,kcal,protein_g,carbs_g,fat_g,estimate'].concat(rows.map(m=>[m.date,m.time||'',okDate(m.date)?dayType(m.date):'',m.name,m.items||'',Math.round(num(m.kcal)),r1(m.protein),r1(m.carbs),r1(m.fat),m.estimate?'yes':'no'].map(csvq).join(','))).join('\n'))};
+$('exjson').onclick=()=>saveFile('an-gi-backup-'+ymd(new Date())+'.json',JSON.stringify({exported:new Date().toISOString(),targets:tgBase,phase,days,scans,foods,saved,meals},null,1));
 
 const io=new IntersectionObserver(([en])=>{if(view!=='today')return;const off=!en.isIntersecting;$('mini').hidden=!off||!$('mini').innerHTML;$('brand').hidden=off&&!!$('mini').innerHTML;$('bar').classList.toggle('stuck',off)},{rootMargin:'-60px 0px 0px 0px'});io.observe($('herocard'));
 render();

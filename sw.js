@@ -1,8 +1,8 @@
 // Ăn Gì service worker: makes the app open offline and pick up new versions on their own.
 // The page (index.html) is fetched fresh whenever there is a connection; everything else is
 // addressed by content hash, so it is served from the cache and never goes stale.
-const VERSION = "eaa49d2f5255";
-const SHELL = ["./index.html","./shim.js?v=7e9da41a12","./fonts/fonts.css?v=79b048e7c0","./manifest.webmanifest","./fonts/inter-latin-ext.woff2","./fonts/inter-latin.woff2","./fonts/inter-vietnamese.woff2","./fonts/outfit-latin-ext.woff2","./fonts/outfit-latin.woff2","./icon-192.png","./icon-512.png","./favicon.png"];
+const VERSION = "ebd4acf24d6d";
+const SHELL = ["./index.html","./shim.js?v=94c715c0df","./fonts/fonts.css?v=79b048e7c0","./manifest.webmanifest","./fonts/inter-latin-ext.woff2","./fonts/inter-latin.woff2","./fonts/inter-vietnamese.woff2","./fonts/outfit-latin-ext.woff2","./fonts/outfit-latin.woff2","./icon-192.png","./icon-512.png","./favicon.png"];
 const CACHE = 'fuel-' + VERSION;
 const PAGE = './index.html';
 

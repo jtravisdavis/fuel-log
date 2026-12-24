@@ -109,6 +109,7 @@ input:focus{outline:2px solid var(--green);border-color:transparent}
 .rh{display:block;font-size:12px;font-weight:600;color:var(--mut);margin:10px 0 0}
 .rs{display:flex;gap:8px;overflow-x:auto;scroll-snap-type:x proximity;padding:6px 2px 2px;margin:0 -2px;scrollbar-width:none}
 .rs::-webkit-scrollbar{display:none}
+.rs.two{display:grid;grid-auto-flow:column;grid-template-rows:auto auto;grid-auto-columns:max-content}
 .rail button{flex:0 0 auto;scroll-snap-align:start;display:flex;flex-direction:column;align-items:flex-start;justify-content:center;min-height:52px;padding:4px 12px;text-align:left;line-height:1.2;max-width:12em}
 .rail button b{font-weight:600;font-size:14px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;max-width:100%}
 .rail button span{font-size:12px;color:var(--mut);white-space:nowrap;overflow:hidden;text-overflow:ellipsis;max-width:100%}
@@ -665,8 +666,6 @@ function weekBal(date){const d0=parse(date);let bal=0,n=0;for(let i=1;i<=7;i++){
 function wtSeries(){return Object.keys(wmap).sort()}
 // Average of the scans in the 7 days up to and including day k.
 function avg7(ks,k){const a=addDays(k,-7),v=ks.filter(x=>x>a&&x<=k).map(x=>wmap[x]);return v.reduce((s,x)=>s+x,0)/v.length}
-// Weekly change: this week's average against last week's, with at least 3 scans in each.
-function weekChange(){const ks=wtSeries();if(!ks.length)return null;const z=ks[ks.length-1],m=addDays(z,-7),o=addDays(z,-14),a=ks.filter(k=>k>m).length,b=ks.filter(k=>k<=m&&k>o);return{to:z,d:a>=3&&b.length>=3?avg7(ks,z)-avg7(ks,m):null}}
 
 const dshort=k=>parse(k).toLocaleDateString('en-GB',{day:'numeric',month:'short'});
 const dlong=k=>parse(k).toLocaleDateString('en-GB',{weekday:'short',day:'numeric',month:'short'}).replace(',','');
@@ -840,9 +839,9 @@ function renderRail(){
   const vf=foods.slice().sort((a,b)=>num(a.order)-num(b.order)).filter(f=>!up.some(x=>x.en.verified&&norm(x.en.name)===norm(f.short||f.name))).map(f=>({key:'f:'+f.id,en:fromFood(f)}));
   chipMap={};chipN={};
   const chip=x=>{chipMap[x.key]=x.en;const a=shortAmt(x.en);return'<button data-c="'+esc(x.key)+'"'+(x.en.verified?' class="v"':'')+'><b>'+esc(x.en.label||x.en.name)+'</b><span>'+(a?esc(a)+' · ':'')+fmt(x.en.kcal)+' kcal</span></button>'};
-  const row=(t,l)=>l.length?'<div class="rrow"><span class="rh">'+t+'</span><div class="rs">'+l.map(chip).join('')+'</div></div>':'';
+  const row=(t,l,two)=>l.length?'<div class="rrow"><span class="rh">'+t+'</span><div class="rs'+(two&&l.length>3?' two':'')+'">'+l.map(chip).join('')+'</div></div>':'';
   const el=$('rail'),at=[...el.querySelectorAll('.rs')].map(x=>x.scrollLeft);
-  el.innerHTML=row('Most eaten, last 30 days',freq)+row('Recent',rec)+row('My meals and verified',[...mine,...vf]);
+  el.innerHTML=row('Most eaten, last 30 days',freq,1)+row('Recent',rec)+row('My meals and verified',[...mine,...vf]);
   el.querySelectorAll('.rs').forEach((x,i)=>{if(at[i])x.scrollLeft=at[i]});
   $('railhint').hidden=!el.innerHTML;
 }
@@ -900,8 +899,7 @@ function stats(){
   const ds=full14().map(k=>({k,...totals(k)})).filter(x=>x.n);
   const av=f=>ds.length?ds.reduce((s,x)=>s+x[f],0)/ds.length:0;
   const pHit=tg.p_lo?ds.filter(x=>x.p>=tg.p_lo).length:null,fOk=tg.f_hi?ds.filter(x=>x.f<=tg.f_hi).length:null;
-  const w=weekChange();
-  const S=[['Days logged',ds.length+' of 14',ds.length<7?'Need 7 to judge targets':'full days, today left out'],['Avg calories',ds.length?fmt(av('kcal')):'–',tgBase.kcal?'weekly avg target '+fmt(weekAvg()):''],['Avg protein',ds.length?fmt(av('p'))+' g':'–',pHit===null?'':pHit+(pHit===1?' day':' days')+' at '+tg.p_lo+'+'],['Fat under cap',fOk===null||!ds.length?'–':fOk+' of '+ds.length,tg.f_hi?'cap '+tg.f_hi+' g':''],['Weekly change',w&&w.d!==null?(w.d>0?'+':w.d<0?'−':'')+Math.abs(w.d).toFixed(2)+' kg':'–',w&&w.d!==null?'7-day averages, to '+dshort(w.to):'needs 3 scans in each of 2 weeks']];
+  const S=[['Days logged',ds.length+' of 14',ds.length<7?'Need 7 to judge targets':'full days, today left out'],['Avg calories',ds.length?fmt(av('kcal')):'–',tgBase.kcal?'weekly avg target '+fmt(weekAvg()):''],['Avg protein',ds.length?fmt(av('p'))+' g':'–',pHit===null?'':pHit+(pHit===1?' day':' days')+' at '+tg.p_lo+'+'],['Fat under cap',fOk===null||!ds.length?'–':fOk+' of '+ds.length,tg.f_hi?'cap '+tg.f_hi+' g':'']];
   $('stats').innerHTML=S.map(([a,b,c])=>'<div><div class="note">'+a+'</div><div class="v">'+esc(b)+'</div><div class="note">'+esc(c)+'</div></div>').join('');
 }
 
@@ -914,12 +912,12 @@ function bars(el,vals,labels,lo,hi,color,capRed,perDay){
   if(hi&&lo&&hi>lo)s+='<rect x="'+L+'" width="'+(W-L-R)+'" y="'+y(hi)+'" height="'+(y(lo)-y(hi))+'" fill="var(--band)"/>';
   const ev=W<520?3:2;
   vals.forEach((v,i)=>{const x=L+i*bw+bw*0.15,dt=perDay?perDay[i]:hi,over=capRed&&dt&&v>dt*1.03;if(perDay&&dt)s+='<line x1="'+(x-2)+'" x2="'+(x+bw*0.7+2)+'" y1="'+y(dt)+'" y2="'+y(dt)+'" stroke="var(--ink)" stroke-width="2" opacity=".55"/>';if(v)s+='<rect x="'+x+'" y="'+y(v)+'" width="'+bw*0.7+'" height="'+(y(0)-y(v))+'" rx="3" fill="'+(over?'var(--red)':color)+'"'+(i===vals.length-1?' opacity=".45"':'')+'/>';if((vals.length-1-i)%ev===0)s+='<text x="'+(x+bw*0.35)+'" y="'+(H-8)+'" text-anchor="middle">'+labels[i]+'</text>'});
-  if(hi&&!perDay)s+='<line x1="'+L+'" x2="'+(W-R)+'" y1="'+y(hi)+'" y2="'+y(hi)+'" stroke="var(--ink)" stroke-dasharray="5 4"/><text x="'+(W-R)+'" y="'+(y(hi)-6)+'" text-anchor="end">'+(lo&&lo!==hi?'target '+fmt(lo)+' to '+fmt(hi):'target '+fmt(hi))+'</text>';
+  if(hi&&!perDay)s+='<line x1="'+L+'" x2="'+(W-R)+'" y1="'+y(hi)+'" y2="'+y(hi)+'" stroke="var(--ink)" stroke-dasharray="5 4"/><text x="'+(W-R)+'" y="'+(T-3)+'" text-anchor="end">'+(lo&&lo!==hi?'target '+fmt(lo)+' to '+fmt(hi):'target '+fmt(hi))+'</text>';
   el.innerHTML='<svg>'+s+'</svg>';
 }
 // The last six weeks: a dot for each scan, a line for the 7-day average the cut is judged on.
 function weight(el){
-  const W=el.clientWidth,H=el.clientHeight,L=44,R=14,T=18,B=26;if(!W)return;
+  const W=el.clientWidth,H=el.clientHeight,L=44,R=58,T=18,B=26;if(!W)return;
   const all=wtSeries(),ks=all.filter(k=>k>=addDays(ymd(new Date()),-42));
   if(ks.length<2){el.innerHTML='<div class="empty">'+(ks.length?'One scan in the last 6 weeks ('+wmap[ks[0]].toFixed(1)+' kg). Add the next to draw the trend.':all.length?'No scans in the last 6 weeks. The last was on '+dshort(all[all.length-1])+'.':'Snap your InBody sheet with Scan above to start the trend.')+'</div>';return}
   const v=ks.map(k=>wmap[k]),av=ks.map(k=>avg7(all,k)),t0=parse(ks[0]).getTime(),t1=parse(ks[ks.length-1]).getTime();
@@ -929,7 +927,7 @@ function weight(el){
   if(c&&c>=lo&&c<=hi)s+='<line x1="'+L+'" x2="'+(W-R)+'" y1="'+y(c)+'" y2="'+y(c)+'" stroke="var(--green)" stroke-dasharray="5 4"/><text x="'+(L+6)+'" y="'+(y(c)-6)+'" text-anchor="start">checkpoint '+c.toFixed(1)+'</text>';
   ks.forEach((k,i)=>s+='<circle cx="'+x(k)+'" cy="'+y(v[i])+'" r="4" fill="var(--mut)" opacity=".5"/>');
   s+='<polyline fill="none" stroke="var(--green)" stroke-width="3" stroke-linejoin="round" stroke-linecap="round" points="'+ks.map((k,i)=>x(k)+','+y(av[i])).join(' ')+'"/>';
-  s+='<text x="'+(W-R)+'" y="'+(y(av[z])-12)+'" text-anchor="end" style="fill:var(--ink);font-weight:600;font-size:13px">'+av[z].toFixed(1)+' kg</text>';
+  s+='<text x="'+(W-R+8)+'" y="'+(y(av[z])+5)+'" text-anchor="start" style="fill:var(--ink);font-weight:600;font-size:13px">'+av[z].toFixed(1)+' kg</text>';
   s+='<text x="'+L+'" y="'+(H-8)+'" text-anchor="start">'+dshort(ks[0])+'</text><text x="'+(W-R)+'" y="'+(H-8)+'" text-anchor="end">'+dshort(ks[z])+'</text>';
   el.innerHTML='<svg role="img" aria-label="Weight, 7-day average, from '+av[0].toFixed(1)+' to '+av[z].toFixed(1)+' kg">'+s+'</svg>';
 }
